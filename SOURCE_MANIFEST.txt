@@ -1,0 +1,6 @@
+Original commit: e687d1658b692514aa7aef8b258f1dedd9159850
+Source: canAnalyzer/ca_signal_resample.py
+Source: canAnalyzer/ca_conversion_sampling.py
+SHA256:
+  sampling/ca_signal_resample.py  dbada274d294b3988c34c85ea5327cfc37e8e69a753d6ca7fe226572f0f730e2
+  sampling/ca_conversion_sampling.py  2aa1b95298e019ada911bd973e9e4977d1628956ef1a4e4af27fc47ff30f739a

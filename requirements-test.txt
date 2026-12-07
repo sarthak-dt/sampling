@@ -1,0 +1,2 @@
+-r requirements.txt
+cantools>=39

@@ -1,0 +1,10 @@
+numpy>=2.0,<2.3
+pandas>=2.2.2,<2.4
+asammdf==8.8.27
+streamlit>=1.49
+matplotlib>=3.8
+plotly>=5.18
+python-docx>=1.1
+reportlab>=4.0
+python-can>=4.3
+cantools>=39

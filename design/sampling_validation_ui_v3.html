@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sampling Validation</title>
+<style>
+:root{--bg:#f4f6fa;--ink:#182536;--muted:#687789;--line:#e3e9f0;--blue:#3277c8;--green:#15966a;--orange:#d58a22}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Arial,sans-serif}
+.wrap{max-width:1150px;margin:auto;padding:24px}.top,.section-head,.report-head{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.top{margin-bottom:18px}h1{font-size:24px;margin:2px 0}h2{font-size:17px;margin:0 0 3px}h3{font-size:14px;margin:0}
+.sub,.hint{font-size:11px;color:var(--muted)}.kicker{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--blue);font-weight:700}
+.status{font-size:11px;padding:6px 10px;border-radius:20px;background:#fff5df;color:#805b16;border:1px solid #efdfbd}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:17px;box-shadow:0 3px 14px #1c35500c}
+.upload{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}.file{border:1px dashed #c6d2df;border-radius:9px;padding:12px;background:#fbfcfe;min-height:82px}.file label{display:block;font-weight:650;margin-bottom:7px}input[type=file]{font-size:12px;max-width:100%}.meta{font-size:11px;color:var(--muted);margin-top:6px}
+button,select{font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);color:white;font-weight:650;font-size:12px;cursor:pointer}button:disabled{background:#aab6c5;cursor:not-allowed}.light{background:#fff;color:#344054;border:1px solid #d7e0e9}
+.hint{margin-top:9px}select{border:1px solid #d6dee8;border-radius:8px;background:#fff;padding:8px 27px 8px 10px}
+.signalbar{display:flex;align-items:center;gap:9px}.stack{display:flex;flex-direction:column;gap:15px;margin-top:17px}
+.mode{border:1px solid var(--line);border-radius:12px;background:white;padding:16px;box-shadow:0 3px 14px #1c35500c}
+.modehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.modeleft{display:flex;align-items:center;gap:9px}.number{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#edf3fb;color:#285f9e;font-weight:700;font-size:12px}.tag{font-size:10px;padding:4px 8px;border-radius:20px;background:#eef4ff;color:#285f9e;white-space:nowrap}.tag.green{background:#eaf8f1;color:#14784f}.tag.orange{background:#fff4e5;color:#9b6512}
+.modebody{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:15px;align-items:start}
+.graphbox{border:1px solid var(--line);border-radius:9px;padding:10px}.graphbox canvas{width:100%;height:230px;display:block}.graphfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #edf0f4;padding-top:8px;margin-top:4px}
+.statsbox{border:1px solid var(--line);border-radius:9px;overflow:hidden}.stats-title{padding:10px 11px;background:#f8fafc;font-weight:650;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 10px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}th{background:#fbfcfe;color:#586779;font-weight:600}th:first-child,td:first-child{text-align:left}
+.outputline{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:11px;margin-top:12px}.actions{display:flex;gap:7px;flex-wrap:wrap}
+.fileinfo{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:15px}.metric{border:1px solid var(--line);border-radius:9px;padding:11px;min-width:0}.metric small{display:block;color:var(--muted);font-size:10px;margin-bottom:4px}.metric strong{font-size:12px;overflow-wrap:anywhere}
+.combined{margin-top:16px}.combined-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}.combined-row:first-of-type{margin-top:9px}
+.note{margin-top:11px;padding:10px;border:1px solid #efdfbd;background:#fff9ed;color:#805b16;border-radius:8px;font-size:11px}
+.report{margin-top:16px}.report-head{padding-bottom:12px;border-bottom:1px solid var(--line)}.footer{text-align:center;color:#8995a4;font-size:10px;margin:18px 0 2px}
+@media(max-width:760px){.wrap{padding:13px}.top,.section-head,.report-head{align-items:flex-start;flex-direction:column}.upload{grid-template-columns:1fr}.modebody{grid-template-columns:1fr}.fileinfo{grid-template-columns:1fr 1fr}.modehead{align-items:flex-start;flex-direction:column}.outputline,.combined-row{align-items:flex-start;flex-direction:column}}
+@media print{body{background:white}.wrap{max-width:none;padding:8px}.status,.upload button,.graphfoot button,.outputline button,.combined button,.report button{display:none!important}.card,.mode{box-shadow:none;break-inside:avoid}.modebody{grid-template-columns:1.2fr 1fr}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div><div class="kicker">DriveTech · Engineering utility</div><h1>Sampling Validation</h1><div class="sub">Compare the original decoder with Pankaj's sampling implementation.</div></div><span class="status">UI prototype · Backend integration pending</span></header>
+
+<section class="card">
+ <div class="section-head"><div><h2>Input files</h2><div class="sub">Upload the MF4 recording and matching DBC file.</div></div></div>
+ <div class="upload">
+  <div class="file"><label for="mf4">Original MF4 file</label><input id="mf4" type="file" accept=".mf4,.dat"><div class="meta" id="mf4meta">No MF4 file selected</div></div>
+  <div class="file"><label for="dbc">DBC file</label><input id="dbc" type="file" accept=".dbc"><div class="meta" id="dbcmeta">No DBC file selected</div></div>
+  <button id="start" disabled>Start validation</button>
+ </div>
+ <div class="hint">The same input files will be processed by both decoding engines. This HTML prototype does not perform decoding yet.</div>
+ <div class="fileinfo">
+  <div class="metric"><small>MF4 file name</small><strong id="mf4name">Not selected</strong></div>
+  <div class="metric"><small>DBC file name</small><strong id="dbcname">Not selected</strong></div>
+  <div class="metric"><small>Original MF4 size</small><strong id="mf4size">—</strong></div>
+  <div class="metric"><small>Decoded output sizes</small><strong>Pending backend</strong></div>
+ </div>
+</section>
+
+<section class="stack">
+ <div class="section-head"><div><h2>Decode and sampling comparison</h2><div class="sub">Each method is shown vertically: graph first, its statistics table below/right, then its own output downloads.</div></div>
+  <div class="signalbar"><label class="sub" for="signal">Signal for all three graphs</label><select id="signal"><option>Engine_RPM</option><option>Vehicle_Speed</option><option>Coolant_Temperature</option><option>Throttle_Position</option></select></div>
+ </div>
+
+ <article class="mode">
+  <div class="modehead"><div class="modeleft"><span class="number">1</span><h2>No sampling</h2></div><span class="tag">Our existing asammdf decoder</span></div>
+  <div class="modebody">
+   <div class="graphbox"><div class="sub">Graph · <b id="sig0">Engine_RPM</b></div><canvas id="g0" width="760" height="270"></canvas><div class="graphfoot"><span class="sub">Original decoded signal</span><button class="light graphdl" data-i="0">Download graph PNG</button></div></div>
+   <div class="statsbox"><div class="stats-title">Statistical values · No sampling</div><table><tbody><tr><td>Minimum</td><td>100</td></tr><tr><td>Maximum</td><td>2500</td></tr><tr><td>Mean</td><td>1250</td></tr><tr><td>Median</td><td>1200</td></tr><tr><td>Mode</td><td>—</td></tr><tr><td>Standard deviation</td><td>450</td></tr><tr><td>Data points</td><td>—</td></tr></tbody></table></div>
+  </div>
+  <div class="outputline"><div><h3>Completed decode output · No sampling</h3><div class="sub">Full decoded signal data without resampling.</div></div><div class="actions"><button class="light" disabled>Download CSV</button><button class="light" disabled>Download MDF</button></div></div>
+ </article>
+
+ <article class="mode">
+  <div class="modehead"><div class="modeleft"><span class="number">2</span><h2>1-second sampling</h2></div><span class="tag green">Pankaj's sampling logic</span></div>
+  <div class="modebody">
+   <div class="graphbox"><div class="sub">Graph · <b id="sig1">Engine_RPM</b></div><canvas id="g1" width="760" height="270"></canvas><div class="graphfoot"><span class="sub">1.0-second sampling interval</span><button class="light graphdl" data-i="1">Download graph PNG</button></div></div>
+   <div class="statsbox"><div class="stats-title">Statistical values · 1-second sampling</div><table><tbody><tr><td>Minimum</td><td>100</td></tr><tr><td>Maximum</td><td>2500</td></tr><tr><td>Mean</td><td>1248</td></tr><tr><td>Median</td><td>1198</td></tr><tr><td>Mode</td><td>—</td></tr><tr><td>Standard deviation</td><td>448</td></tr><tr><td>Data points</td><td>—</td></tr></tbody></table></div>
+  </div>
+  <div class="outputline"><div><h3>Completed decode output · 1-second sampling</h3><div class="sub">Decoded signal data after 1-second sampling.</div></div><div class="actions"><button class="light" disabled>Download CSV</button><button class="light" disabled>Download MDF</button></div></div>
+ </article>
+
+ <article class="mode">
+  <div class="modehead"><div class="modeleft"><span class="number">3</span><h2>0.5-second sampling</h2></div><span class="tag orange">Pankaj's sampling logic</span></div>
+  <div class="modebody">
+   <div class="graphbox"><div class="sub">Graph · <b id="sig2">Engine_RPM</b></div><canvas id="g2" width="760" height="270"></canvas><div class="graphfoot"><span class="sub">0.5-second sampling interval</span><button class="light graphdl" data-i="2">Download graph PNG</button></div></div>
+   <div class="statsbox"><div class="stats-title">Statistical values · 0.5-second sampling</div><table><tbody><tr><td>Minimum</td><td>100</td></tr><tr><td>Maximum</td><td>2500</td></tr><tr><td>Mean</td><td>1249</td></tr><tr><td>Median</td><td>1199</td></tr><tr><td>Mode</td><td>—</td></tr><tr><td>Standard deviation</td><td>449</td></tr><tr><td>Data points</td><td>—</td></tr></tbody></table></div>
+  </div>
+  <div class="outputline"><div><h3>Completed decode output · 0.5-second sampling</h3><div class="sub">Decoded signal data after 0.5-second sampling.</div></div><div class="actions"><button class="light" disabled>Download CSV</button><button class="light" disabled>Download MDF</button></div></div>
+ </article>
+</section>
+
+<section class="card combined">
+ <div><h2>Combined selected-parameter CSV</h2><div class="sub">One CSV containing the selected signal from all three methods, aligned by timestamp for direct comparison.</div></div>
+ <div class="combined-row"><div><b>Selected signal: <span id="combinedSignal">Engine_RPM</span></b><div class="sub">Columns: timestamp, no_sampling, sampling_1_sec, sampling_0_5_sec</div></div><button class="light" disabled>Download selected-parameter CSV</button></div>
+ <div class="note">The three completed CSV/MDF outputs and combined selected-parameter CSV will be enabled after connecting the Python backend.</div>
+</section>
+
+<section class="card report">
+ <div class="report-head"><div><h2>Download validation report</h2><div class="sub">Report includes all three graphs, each method's statistics table, input file names and file sizes.</div></div>
+ <div class="actions"><button class="light" id="htmlReport">HTML report</button><button class="light" id="wordReport">Word report</button><button id="pdfReport">PDF report</button></div></div>
+</section>
+<div class="footer">Sampling Validation Utility · Single-page HTML prototype</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),mf4=$('mf4'),dbc=$('dbc');
+function fmt(bytes){if(bytes<1024)return bytes+' B';let n=bytes/1024,u='KB';if(n>=1024){n/=1024;u='MB'}if(n>=1024){n/=1024;u='GB'}return n.toFixed(2)+' '+u}
+function updateFiles(){
+ $('mf4meta').textContent=mf4.files[0]?mf4.files[0].name+' · '+fmt(mf4.files[0].size):'No MF4 file selected';
+ $('dbcmeta').textContent=dbc.files[0]?dbc.files[0].name+' · '+fmt(dbc.files[0].size):'No DBC file selected';
+ $('mf4name').textContent=mf4.files[0]?.name||'Not selected';$('dbcname').textContent=dbc.files[0]?.name||'Not selected';
+ $('mf4size').textContent=mf4.files[0]?fmt(mf4.files[0].size):'—';$('start').disabled=!(mf4.files.length&&dbc.files.length);
+}
+mf4.onchange=updateFiles;dbc.onchange=updateFiles;
+$('start').onclick=()=>alert('UI prototype only. Connect this button to the Python decoding and sampling pipeline.');
+const values=[
+ [1200,1450,1320,1850,1540,900,1120,1720,2180,1450,1160,1780,2080,1300,820,1530,1840,1410,2280],
+ [1200,1320,1540,1120,2180,1160,2080,820,1840,2280],
+ [1200,1450,1850,900,1720,2180,1160,1780,820,1840,2280]
+],colors=['#3277c8','#15966a','#d58a22'];
+function draw(canvas,index){
+ const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,L=48,R=12,T=16,B=32;c.clearRect(0,0,w,h);c.font='11px Segoe UI';
+ for(let k=0;k<=4;k++){let y=T+(h-T-B)*k/4;c.strokeStyle='#e9edf2';c.beginPath();c.moveTo(L,y);c.lineTo(w-R,y);c.stroke();c.fillStyle='#748194';c.fillText(String(2500-k*625),4,y+4)}
+ for(let k=0;k<=4;k++){let x=L+(w-L-R)*k/4;c.strokeStyle='#f0f2f5';c.beginPath();c.moveTo(x,T);c.lineTo(x,h-B);c.stroke();c.fillStyle='#748194';c.fillText(k*10+'s',x-8,h-10)}
+ c.beginPath();values[index].forEach((v,i)=>{let x=L+(w-L-R)*i/(values[index].length-1),y=T+(h-T-B)*(1-v/2500);i?c.lineTo(x,y):c.moveTo(x,y)});c.strokeStyle=colors[index];c.lineWidth=2.6;c.stroke();
+}
+function redraw(){[0,1,2].forEach(i=>draw($('g'+i),i))}redraw();window.addEventListener('resize',redraw);
+$('signal').onchange=()=>{let s=$('signal').value;['sig0','sig1','sig2','combinedSignal'].forEach(id=>$(id).textContent=s);/* Backend will load the selected signal's corresponding data into all three graphs and tables. */};
+document.querySelectorAll('.graphdl').forEach(b=>b.onclick=()=>{let i=+b.dataset.i,a=document.createElement('a');a.href=$('g'+i).toDataURL('image/png');a.download=['no_sampling','sampling_1_sec','sampling_0_5_sec'][i]+'_'+$('signal').value+'.png';a.click()});
+function save(blob,name){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+$('htmlReport').onclick=()=>save(new Blob(['<!doctype html>\n'+document.documentElement.outerHTML],{type:'text/html'}),'sampling_validation_report.html');
+$('wordReport').onclick=()=>{let content='<html><head><meta charset="utf-8"></head><body><h1>Sampling Validation Report</h1><p>Selected signal: '+$('signal').value+'</p>'+document.querySelector('.stack').outerHTML+document.querySelector('.combined').outerHTML+'</body></html>';save(new Blob(['\ufeff',content],{type:'application/msword'}),'sampling_validation_report.doc')};
+$('pdfReport').onclick=()=>window.print();
+</script></body></html>
