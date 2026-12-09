@@ -60,7 +60,10 @@ def _plotly_safe_values(values):
     return np.asarray(safe, dtype=object)
 
 
-def create_interactive_chart(timestamps, values, signal_name, unit="", color="#3277c8", title=None):
+def create_interactive_chart(
+    timestamps, values, signal_name, unit="", color="#3277c8", title=None,
+    x_range=None, y_range=None, x_dtick=40, y_dtick=20,
+):
     """Return a Plotly figure plus its display-only timestamp/value arrays."""
     import plotly.graph_objects as go
 
@@ -91,8 +94,8 @@ def create_interactive_chart(timestamps, values, signal_name, unit="", color="#3
         margin={"l": 20, "r": 20, "t": 50, "b": 20},
         legend={"orientation": "h", "y": 1.12},
     )
-    figure.update_xaxes(showgrid=True, gridcolor="#e8edf3")
-    figure.update_yaxes(showgrid=True, gridcolor="#e8edf3")
+    figure.update_xaxes(showgrid=True, gridcolor="#e8edf3", range=x_range, dtick=x_dtick)
+    figure.update_yaxes(showgrid=True, gridcolor="#e8edf3", range=y_range, dtick=y_dtick)
     return figure, x, y
 
 

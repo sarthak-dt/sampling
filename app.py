@@ -5,12 +5,15 @@ from __future__ import annotations
 import shutil
 import tempfile
 import uuid
+import math
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import streamlit as st
 
 from sampling_validation.constants import METHOD_DEFINITIONS
-from sampling_validation.exports import read_signal, write_combined_csv, write_signal_csv
+from sampling_validation.exports import read_signal, write_all_signals_csv, write_combined_csv, write_signal_csv
 from sampling_validation.formatting import format_file_size
 from sampling_validation.graphs import create_interactive_chart
 from sampling_validation.processing import process_files
@@ -76,7 +79,41 @@ def _clean_current_run():
     st.session_state.pop("validation_run", None)
 
 
-def _render_method(run, method_key, title, data_source, signal_id, color, run_dir):
+def _shared_signal_axis_ranges(run, signal_id, x_tick_step, y_tick_step):
+    """Calculate one aligned axis range across all method outputs."""
+    min_time = max_time = min_value = max_value = None
+    for method_key, _, _, _ in METHOD_DEFINITIONS:
+        descriptor = _descriptor(run, method_key, signal_id)
+        if descriptor is None:
+            continue
+        timestamps, values, _ = read_signal(run["methods"][method_key]["path"], descriptor)
+        finite_times = timestamps[np.isfinite(timestamps)]
+        if finite_times.size:
+            lo, hi = float(finite_times.min()), float(finite_times.max())
+            min_time = lo if min_time is None else min(min_time, lo)
+            max_time = hi if max_time is None else max(max_time, hi)
+        numeric = pd.to_numeric(pd.Series(values), errors="coerce").to_numpy(dtype=float)
+        finite_values = numeric[np.isfinite(numeric)]
+        if finite_values.size:
+            lo, hi = float(finite_values.min()), float(finite_values.max())
+            min_value = lo if min_value is None else min(min_value, lo)
+            max_value = hi if max_value is None else max(max_value, hi)
+        del timestamps, values, finite_times, numeric, finite_values
+
+    x_step_for_bounds = x_tick_step or 1
+    x_range = None if min_time is None else [
+        math.floor(min_time / x_step_for_bounds) * x_step_for_bounds,
+        math.ceil(max_time / x_step_for_bounds) * x_step_for_bounds,
+    ]
+    y_range = None if min_value is None else [math.floor(min_value / y_tick_step) * y_tick_step, math.ceil(max_value / y_tick_step) * y_tick_step]
+    if x_range is not None and x_range[0] == x_range[1]:
+        x_range[1] += x_step_for_bounds
+    if y_range is not None and y_range[0] == y_range[1]:
+        y_range[1] += y_tick_step
+    return {"x_range": x_range, "y_range": y_range}
+
+
+def _render_method(run, method_key, title, data_source, signal_id, color, run_dir, axis_ranges):
     method = run["methods"][method_key]
     descriptor = _descriptor(run, method_key, signal_id)
     with st.container(border=True):
@@ -96,6 +133,10 @@ def _render_method(run, method_key, title, data_source, signal_id, color, run_di
                 unit,
                 color,
                 title=title,
+                x_range=axis_ranges["x_range"],
+                y_range=axis_ranges["y_range"],
+                x_dtick=axis_ranges["x_dtick"],
+                y_dtick=axis_ranges["y_dtick"],
             )
             st.plotly_chart(
                 figure,
@@ -112,7 +153,7 @@ def _render_method(run, method_key, title, data_source, signal_id, color, run_di
             st.caption(f"{stats['Data points']:,} values · {stats['Finite numeric points']:,} finite numeric values · {unit or 'no unit'}{display_note}")
             del timestamps, values
 
-        columns = st.columns([1, 1, 2])
+        columns = st.columns([1, 1, 1.35, 2])
         if descriptor is not None:
             safe_name = "".join(c if c.isalnum() or c in "-_." else "_" for c in descriptor["name"])
             csv_path = run_dir / f"{method_key}_{safe_name}.csv"
@@ -124,7 +165,16 @@ def _render_method(run, method_key, title, data_source, signal_id, color, run_di
         else:
             columns[0].button("Signal CSV unavailable", disabled=True, key=f"csv_missing_{method_key}_{signal_id}")
         with columns[1]:
-            _download_file("Download output MF4", method["path"], f"{method_key}.mf4", "application/octet-stream", f"mf4_{method_key}")
+            mf4_label = "Download complete decoded MF4" if method_key == "no_sampling" else "Download complete sampled MF4"
+            _download_file(mf4_label, method["path"], f"{method_key}.mf4", "application/octet-stream", f"mf4_{method_key}")
+        all_csv_path = run_dir / f"{method_key}_all_signals.csv"
+        with columns[2]:
+            if not all_csv_path.is_file() and st.button("Prepare all-signals CSV", key=f"prepare_all_csv_{method_key}"):
+                with st.spinner("Exporting all output channels to CSV…"):
+                    write_all_signals_csv(method["path"], all_csv_path)
+                st.success(f"All-signals CSV is ready ({format_file_size(all_csv_path.stat().st_size)}).")
+            if all_csv_path.is_file():
+                _download_file("Download all-signals CSV", all_csv_path, all_csv_path.name, "text/csv", f"all_csv_{method_key}")
         output_format = Path(run["input_info"]["mf4_name"]).suffix.upper().lstrip(".")
         output_label = f"Decoded output ({output_format})" if method_key == "no_sampling" else "Sampled MF4"
         columns[2].caption(f"{output_label}: {format_file_size(method['size'])} · {method['channel_count']:,} output channels")
@@ -275,6 +325,7 @@ def main():
     st.subheader("Decode and sampling comparison")
     st.caption("No sampling preserves the decoded output. The other two outputs use the original sampler at their labeled interval.")
     st.caption("Hover over a graph line to inspect its timestamp and value. Use the legend to show or hide methods.")
+    st.caption("Complete MF4 downloads contain all channels. Prepare an all-signals CSV for every method (one row per channel sample, preserving each channel's timestamp); the signal CSV contains only the selected parameter.")
 
     catalog = _signal_catalog(run)
     if not catalog:
@@ -286,8 +337,24 @@ def main():
         format_func=lambda value: catalog[value]["label"],
     )
 
+    axis_controls = st.columns(2)
+    x_tick_step = axis_controls[0].selectbox(
+        "X-axis tick spacing (seconds)", ["Auto (Stellar style)", 5, 10, 20, 40],
+        index=1, key="x_axis_tick_spacing",
+    )
+    y_tick_step = axis_controls[1].selectbox(
+        "Y-axis tick spacing (units)", [20, 40], index=0, key="y_axis_tick_spacing",
+    )
+    x_tick_value = None if x_tick_step == "Auto (Stellar style)" else x_tick_step
+    st.caption("All methods share the same axis ranges. Default x-axis ticks are every 5 seconds like the Stellar example; choose another spacing or Auto if needed.")
+    axis_ranges = _shared_signal_axis_ranges(run, signal_id, x_tick_value, y_tick_step)
+    axis_ranges["x_dtick"] = x_tick_value
+    axis_ranges["y_dtick"] = y_tick_step
     for index, (method_key, title, _, data_source) in enumerate(METHOD_DEFINITIONS):
-        _render_method(run, method_key, title, data_source, signal_id, COLORS[index], Path(run["run_dir"]))
+        _render_method(
+            run, method_key, title, data_source, signal_id, COLORS[index],
+            Path(run["run_dir"]), axis_ranges,
+        )
 
     st.info("No sampling shows every decoded point. Each sampled graph keeps the minimum, the measured value nearest the median, and the maximum in each interval. The 0.5-second bins are narrower, so they usually retain more detail than 1-second bins. Lines connect retained measurements for readability; this is visual only. MF4/CSV outputs still keep empty-bin NaNs and do not add interpolated values.")
 

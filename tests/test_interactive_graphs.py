@@ -51,6 +51,21 @@ class InteractiveGraphTests(unittest.TestCase):
         self.assertEqual(figure.data[0].marker.size, 5)
         self.assertTrue(figure.data[0].connectgaps)
 
+    def test_comparison_axes_accept_shared_ranges_and_fixed_tick_spacing(self):
+        figure, _, _ = create_interactive_chart(
+            np.array([0.0, 40.0, 80.0]),
+            np.array([-20.0, 0.0, 20.0]),
+            "EngineTorque",
+            x_range=[0.0, 80.0],
+            y_range=[-40.0, 40.0],
+            x_dtick=40,
+            y_dtick=20,
+        )
+        self.assertEqual(list(figure.layout.xaxis.range), [0.0, 80.0])
+        self.assertEqual(list(figure.layout.yaxis.range), [-40.0, 40.0])
+        self.assertEqual(figure.layout.xaxis.dtick, 40)
+        self.assertEqual(figure.layout.yaxis.dtick, 20)
+
 
 if __name__ == "__main__":
     unittest.main()
