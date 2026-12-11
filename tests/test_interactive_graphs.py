@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from sampling_validation.graphs import create_interactive_chart
+from sampling_validation.graphs import create_interactive_chart, nice_tick_step, readable_tick_step
 
 
 class InteractiveGraphTests(unittest.TestCase):
@@ -65,6 +65,16 @@ class InteractiveGraphTests(unittest.TestCase):
         self.assertEqual(list(figure.layout.yaxis.range), [-40.0, 40.0])
         self.assertEqual(figure.layout.xaxis.dtick, 40)
         self.assertEqual(figure.layout.yaxis.dtick, 20)
+
+    def test_tick_spacing_is_automatic_by_default_and_never_overcrowded(self):
+        figure, _, _ = create_interactive_chart(np.arange(1600.0), np.arange(1600.0), "Long")
+        self.assertIsNone(figure.layout.xaxis.dtick)
+        self.assertIsNone(figure.layout.yaxis.dtick)
+        self.assertIsNone(readable_tick_step(1600, 5))   # 320 labels: the grey band
+        self.assertEqual(readable_tick_step(1600, 100), 100)
+        self.assertIsNone(readable_tick_step(1600, 0))
+        self.assertEqual(nice_tick_step(1600), 200)
+        self.assertEqual(nice_tick_step(1.0), 0.1)
 
 
 if __name__ == "__main__":

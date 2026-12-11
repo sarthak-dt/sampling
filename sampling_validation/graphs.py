@@ -1,5 +1,6 @@
 """Signal chart creation for the UI and downloadable reports."""
 import io
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -9,6 +10,28 @@ import pandas as pd
 
 os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "sampling_validation_mpl"))
 Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
+
+
+MAX_AXIS_TICKS = 20  # more labels than this overlap into an unreadable band
+
+
+def nice_tick_step(span, target_ticks=10):
+    """Smallest 1/2/5 x 10^n step that gives at most ``target_ticks`` intervals."""
+    if not math.isfinite(span) or span <= 0:
+        return 1.0
+    raw = span / target_ticks
+    magnitude = 10.0 ** math.floor(math.log10(raw))
+    for factor in (1, 2, 5):
+        if factor * magnitude >= raw * (1 - 1e-9):
+            return factor * magnitude
+    return 10 * magnitude
+
+
+def readable_tick_step(span, requested, max_ticks=MAX_AXIS_TICKS):
+    """Return the requested step, or None (automatic) if unset or too dense."""
+    if not requested or requested <= 0 or span / requested > max_ticks:
+        return None
+    return requested
 
 
 def _display_points(timestamps, values, max_points=30000):
@@ -62,9 +85,13 @@ def _plotly_safe_values(values):
 
 def create_interactive_chart(
     timestamps, values, signal_name, unit="", color="#3277c8", title=None,
-    x_range=None, y_range=None, x_dtick=40, y_dtick=20,
+    x_range=None, y_range=None, x_dtick=None, y_dtick=None,
 ):
-    """Return a Plotly figure plus its display-only timestamp/value arrays."""
+    """Return a Plotly figure plus its display-only timestamp/value arrays.
+
+    ``x_dtick``/``y_dtick`` of None lets Plotly choose a readable spacing,
+    which also adapts when the user zooms.
+    """
     import plotly.graph_objects as go
 
     x, y = _ordered_display_points(timestamps, values)
@@ -94,8 +121,11 @@ def create_interactive_chart(
         margin={"l": 20, "r": 20, "t": 50, "b": 20},
         legend={"orientation": "h", "y": 1.12},
     )
-    figure.update_xaxes(showgrid=True, gridcolor="#e8edf3", range=x_range, dtick=x_dtick)
-    figure.update_yaxes(showgrid=True, gridcolor="#e8edf3", range=y_range, dtick=y_dtick)
+    figure.update_xaxes(showgrid=True, gridcolor="#e8edf3", range=x_range, dtick=x_dtick, nticks=8, tickangle=0,
+                        automargin=True, title_standoff=10,
+                        exponentformat="none")
+    figure.update_yaxes(showgrid=True, gridcolor="#e8edf3", range=y_range, dtick=y_dtick, nticks=12,
+                        automargin=True, title_standoff=10)
     return figure, x, y
 
 

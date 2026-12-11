@@ -15,7 +15,7 @@ import streamlit as st
 from sampling_validation.constants import METHOD_DEFINITIONS
 from sampling_validation.exports import read_signal, write_all_signals_csv, write_combined_csv, write_signal_csv
 from sampling_validation.formatting import format_file_size
-from sampling_validation.graphs import create_interactive_chart
+from sampling_validation.graphs import create_interactive_chart, nice_tick_step, readable_tick_step
 from sampling_validation.processing import process_files
 from sampling_validation.reports import generate_reports
 from sampling_validation.statistics import calculate_statistics
@@ -79,8 +79,8 @@ def _clean_current_run():
     st.session_state.pop("validation_run", None)
 
 
-def _shared_signal_axis_ranges(run, signal_id, x_tick_step, y_tick_step):
-    """Calculate one aligned axis range across all method outputs."""
+def _shared_signal_axis_ranges(run, signal_id):
+    """Full data range across all method outputs, rounded out to tidy bounds."""
     min_time = max_time = min_value = max_value = None
     for method_key, _, _, _ in METHOD_DEFINITIONS:
         descriptor = _descriptor(run, method_key, signal_id)
@@ -100,17 +100,57 @@ def _shared_signal_axis_ranges(run, signal_id, x_tick_step, y_tick_step):
             max_value = hi if max_value is None else max(max_value, hi)
         del timestamps, values, finite_times, numeric, finite_values
 
-    x_step_for_bounds = x_tick_step or 1
-    x_range = None if min_time is None else [
-        math.floor(min_time / x_step_for_bounds) * x_step_for_bounds,
-        math.ceil(max_time / x_step_for_bounds) * x_step_for_bounds,
-    ]
-    y_range = None if min_value is None else [math.floor(min_value / y_tick_step) * y_tick_step, math.ceil(max_value / y_tick_step) * y_tick_step]
-    if x_range is not None and x_range[0] == x_range[1]:
-        x_range[1] += x_step_for_bounds
-    if y_range is not None and y_range[0] == y_range[1]:
-        y_range[1] += y_tick_step
-    return {"x_range": x_range, "y_range": y_range}
+    return {"x_range": _rounded_bounds(min_time, max_time), "y_range": _rounded_bounds(min_value, max_value)}
+
+
+def _rounded_bounds(low, high):
+    if low is None:
+        return None
+    if low == high:
+        return [low - 1.0, high + 1.0]
+    step = nice_tick_step(high - low)
+    # round() removes float noise such as 0.30000000000000004 from the inputs.
+    return [round(math.floor(low / step) * step, 9), round(math.ceil(high / step) * step, 9)]
+
+
+def _reset_axis(defaults):
+    st.session_state.update(defaults)
+
+
+def _axis_controls(run, signal_id, full_ranges):
+    """From / To / spacing inputs per axis; returns the settings for all graphs."""
+    scope = uuid.uuid5(uuid.NAMESPACE_URL, f"{run['run_dir']}|{signal_id}").hex[:12]
+    result, defaults = {}, {}
+    for axis, label in (("x", "X-axis (seconds)"), ("y", "Y-axis (signal value)")):
+        full = full_ranges[f"{axis}_range"]
+        result[f"{axis}_range"], result[f"{axis}_dtick"] = full, None
+        if full is None:  # text or empty signal: nothing numeric to scale
+            continue
+        keys = {name: f"{axis}_axis_{name}_{scope}" for name in ("from", "to", "step")}
+        defaults.update({keys["from"]: full[0], keys["to"]: full[1], keys["step"]: 0.0})
+        for name, key in keys.items():
+            st.session_state.setdefault(key, defaults[key])
+        increment = nice_tick_step(full[1] - full[0])
+        columns = st.columns(3)
+        low = columns[0].number_input(f"{label}: from", step=increment, format="%g", key=keys["from"])
+        high = columns[1].number_input(f"{label}: to", step=increment, format="%g", key=keys["to"])
+        spacing = columns[2].number_input(
+            f"{label}: spacing (0 = automatic)", min_value=0.0, step=increment, format="%g", key=keys["step"],
+        )
+        if low >= high:
+            st.warning(f"{label}: 'from' must be smaller than 'to'. Showing the full range.")
+            low, high = full
+        result[f"{axis}_range"] = [low, high]
+        result[f"{axis}_dtick"] = readable_tick_step(
+            high - low, spacing,
+            # Long timestamps such as 1,210,048 s need about twice the room.
+            max_ticks=10 if axis == "x" and max(abs(low), abs(high)) >= 100_000 else 20,
+        )
+        if spacing and result[f"{axis}_dtick"] is None:
+            st.caption(f"{label}: a spacing of {spacing:g} gives too many labels for this range, so automatic spacing is used.")
+    if defaults:
+        st.button("Reset axes to full range", on_click=_reset_axis, args=(defaults,), key="reset_axes")
+    return result
 
 
 def _render_method(run, method_key, title, data_source, signal_id, color, run_dir, axis_ranges):
@@ -337,19 +377,9 @@ def main():
         format_func=lambda value: catalog[value]["label"],
     )
 
-    axis_controls = st.columns(2)
-    x_tick_step = axis_controls[0].selectbox(
-        "X-axis tick spacing (seconds)", ["Auto (Stellar style)", 5, 10, 20, 40],
-        index=1, key="x_axis_tick_spacing",
-    )
-    y_tick_step = axis_controls[1].selectbox(
-        "Y-axis tick spacing (units)", [20, 40], index=0, key="y_axis_tick_spacing",
-    )
-    x_tick_value = None if x_tick_step == "Auto (Stellar style)" else x_tick_step
-    st.caption("All methods share the same axis ranges. Default x-axis ticks are every 5 seconds like the Stellar example; choose another spacing or Auto if needed.")
-    axis_ranges = _shared_signal_axis_ranges(run, signal_id, x_tick_value, y_tick_step)
-    axis_ranges["x_dtick"] = x_tick_value
-    axis_ranges["y_dtick"] = y_tick_step
+    full_ranges = _shared_signal_axis_ranges(run, signal_id)
+    axis_ranges = _axis_controls(run, signal_id, full_ranges)
+    st.caption("These settings apply to all three graphs. They change only the view; statistics, downloads, and reports always use the full data.")
     for index, (method_key, title, _, data_source) in enumerate(METHOD_DEFINITIONS):
         _render_method(
             run, method_key, title, data_source, signal_id, COLORS[index],
