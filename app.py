@@ -113,43 +113,28 @@ def _rounded_bounds(low, high):
     return [round(math.floor(low / step) * step, 9), round(math.ceil(high / step) * step, 9)]
 
 
-def _reset_axis(defaults):
-    st.session_state.update(defaults)
-
-
 def _axis_controls(run, signal_id, full_ranges):
-    """From / To / spacing inputs per axis; returns the settings for all graphs."""
-    scope = uuid.uuid5(uuid.NAMESPACE_URL, f"{run['run_dir']}|{signal_id}").hex[:12]
-    result, defaults = {}, {}
-    for axis, label in (("x", "X-axis (seconds)"), ("y", "Y-axis (signal value)")):
+    """One interval box per axis; returns the settings shared by all graphs."""
+    result = dict(full_ranges)
+    for column, axis, label, scope in zip(
+        st.columns(2), ("x", "y"), ("X-axis interval (seconds)", "Y-axis interval (signal units)"),
+        # Time is common to every signal; a value interval only suits its own signal.
+        (run["run_dir"], f"{run['run_dir']}|{signal_id}"),
+    ):
         full = full_ranges[f"{axis}_range"]
-        result[f"{axis}_range"], result[f"{axis}_dtick"] = full, None
+        result[f"{axis}_dtick"] = None
         if full is None:  # text or empty signal: nothing numeric to scale
             continue
-        keys = {name: f"{axis}_axis_{name}_{scope}" for name in ("from", "to", "step")}
-        defaults.update({keys["from"]: full[0], keys["to"]: full[1], keys["step"]: 0.0})
-        for name, key in keys.items():
-            st.session_state.setdefault(key, defaults[key])
-        increment = nice_tick_step(full[1] - full[0])
-        columns = st.columns(3)
-        low = columns[0].number_input(f"{label}: from", step=increment, format="%g", key=keys["from"])
-        high = columns[1].number_input(f"{label}: to", step=increment, format="%g", key=keys["to"])
-        spacing = columns[2].number_input(
-            f"{label}: spacing (0 = automatic)", min_value=0.0, step=increment, format="%g", key=keys["step"],
+        span = full[1] - full[0]
+        interval = column.number_input(
+            label, min_value=0.0, value=None, step=nice_tick_step(span), format="%g", placeholder="Automatic",
+            key=f"{axis}_axis_interval_{uuid.uuid5(uuid.NAMESPACE_URL, scope).hex[:12]}",
         )
-        if low >= high:
-            st.warning(f"{label}: 'from' must be smaller than 'to'. Showing the full range.")
-            low, high = full
-        result[f"{axis}_range"] = [low, high]
-        result[f"{axis}_dtick"] = readable_tick_step(
-            high - low, spacing,
-            # Long timestamps such as 1,210,048 s need about twice the room.
-            max_ticks=10 if axis == "x" and max(abs(low), abs(high)) >= 100_000 else 20,
-        )
-        if spacing and result[f"{axis}_dtick"] is None:
-            st.caption(f"{label}: a spacing of {spacing:g} gives too many labels for this range, so automatic spacing is used.")
-    if defaults:
-        st.button("Reset axes to full range", on_click=_reset_axis, args=(defaults,), key="reset_axes")
+        # Long timestamps such as 1,210,048 s need about twice the room.
+        max_ticks = 10 if axis == "x" and max(abs(full[0]), abs(full[1])) >= 100_000 else 20
+        result[f"{axis}_dtick"] = readable_tick_step(span, interval, max_ticks)
+        if interval and result[f"{axis}_dtick"] is None:
+            column.caption(f"{interval:g} is too small for this graph, so automatic is used. Enter {span / max_ticks:g} or more.")
     return result
 
 
@@ -379,7 +364,7 @@ def main():
 
     full_ranges = _shared_signal_axis_ranges(run, signal_id)
     axis_ranges = _axis_controls(run, signal_id, full_ranges)
-    st.caption("These settings apply to all three graphs. They change only the view; statistics, downloads, and reports always use the full data.")
+    st.caption("The interval is the gap between the numbers on the axis, for all three graphs. Leave it empty for automatic.")
     for index, (method_key, title, _, data_source) in enumerate(METHOD_DEFINITIONS):
         _render_method(
             run, method_key, title, data_source, signal_id, COLORS[index],

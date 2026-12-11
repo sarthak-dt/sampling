@@ -44,24 +44,21 @@ class StreamlitAppTests(unittest.TestCase):
             def layouts():
                 return [json.loads(item.proto.spec)["layout"] for item in app.get("plotly_chart")]
 
-            full_to = axis_input("X-axis (seconds): to").value
-            full_from = axis_input("X-axis (seconds): from").value
-            axis_input("X-axis (seconds): from").set_value(full_from + 20)
-            axis_input("X-axis (seconds): to").set_value(full_from + 120)
-            axis_input("X-axis (seconds): spacing (0 = automatic)").set_value(25.0)
-            axis_input("Y-axis (signal value): from").set_value(0.0)
-            app.run()
-            for layout in layouts():
-                self.assertEqual(layout["xaxis"]["range"], [full_from + 20, full_from + 120])
-                self.assertEqual(layout["xaxis"]["dtick"], 25)
-                self.assertEqual(layout["yaxis"]["range"][0], 0)
-            axis_input("X-axis (seconds): spacing (0 = automatic)").set_value(1.0).run()
+            x_label, y_label = "X-axis interval (seconds)", "Y-axis interval (signal units)"
+            self.assertEqual([item.label for item in app.number_input], [x_label, y_label])
             self.assertTrue(all("dtick" not in layout["xaxis"] for layout in layouts()))
-            axis_input("X-axis (seconds): to").set_value(full_from).run()
-            self.assertEqual(len(app.warning), 1)
-            next(item for item in app.button if item.label == "Reset axes to full range").click().run()
-            self.assertEqual(len(app.warning), 0)
-            self.assertTrue(all(layout["xaxis"]["range"] == [full_from, full_to] for layout in layouts()))
+            axis_input(x_label).set_value(40.0)
+            axis_input(y_label).set_value(250.0)
+            app.run()
+            self.assertEqual(len(layouts()), 3)
+            for layout in layouts():
+                self.assertEqual(layout["xaxis"]["dtick"], 40)
+                self.assertEqual(layout["yaxis"]["dtick"], 250)
+            axis_input(x_label).set_value(1.0).run()
+            self.assertTrue(all("dtick" not in layout["xaxis"] for layout in layouts()))
+            self.assertTrue(any("is too small for this graph" in item.value for item in app.caption))
+            axis_input(x_label).set_value(None).run()
+            self.assertFalse(any("is too small for this graph" in item.value for item in app.caption))
             self.assertEqual(len(app.exception), 0)
             prepare_csv = next(item for item in app.button if item.label == "Prepare all-signals CSV")
             prepare_csv.click().run()
