@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,51 @@ def write_signal_csv(mf4_path, descriptor, output_path):
         writer = csv.writer(csv_file)
         writer.writerow(["timestamp", descriptor["name"]])
         writer.writerows((_csv_value(ts), _csv_value(value)) for ts, value in zip(timestamps, values))
+    return output_path
+
+
+def _long_csv_value(value):
+    """Represent MDF values as lossless scalars or explicit JSON arrays."""
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, bytes):
+        try:
+            return value.decode("utf-8")
+        except UnicodeDecodeError:
+            return "0x" + value.hex()
+    if isinstance(value, (list, tuple)):
+        return json.dumps(value, default=str, ensure_ascii=False)
+    if isinstance(value, float):
+        return format(value, ".17g")
+    return value
+
+
+def write_all_signals_csv(mf4_path, output_path):
+    """Export every one-dimensional MDF channel as timestamped long-form rows.
+
+    Channels can have different time bases, so rows are kept per channel rather
+    than joined onto a fabricated common grid. Group/channel indices preserve
+    the identity of duplicate channel names.
+    """
+    output_path = Path(output_path)
+    with MDF(str(mf4_path)) as mdf, output_path.open("w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        writer.writerow(["timestamp", "channel", "unit", "group_index", "channel_index", "value"])
+        for signal in mdf.iter_channels(raw=False):
+            timestamps = np.asarray(signal.timestamps)
+            samples = np.asarray(signal.samples)
+            if samples.ndim == 0 or timestamps.ndim != 1 or samples.shape[0] != timestamps.shape[0]:
+                continue
+            group_index = getattr(signal, "group_index", "")
+            channel_index = getattr(signal, "channel_index", "")
+            unit = str(getattr(signal, "unit", "") or "")
+            for timestamp, sample in zip(timestamps, samples):
+                writer.writerow((
+                    _csv_value(timestamp), signal.name, unit, group_index,
+                    channel_index, _long_csv_value(sample),
+                ))
     return output_path
 
 

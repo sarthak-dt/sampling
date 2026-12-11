@@ -23,7 +23,8 @@ For the test suite, install `requirements-test.txt` first.
 The Streamlit app accepts one or more MF4, BLF, or ASC CAN logs and matching
 DBC files, then displays
 unsampled decode, 1-second sampling, and 0.5-second sampling results. It offers
-per-method signal CSV and MDF downloads, a combined selected-signal CSV, and
+per-method selected-signal CSV and complete MF4 downloads, optional long-form
+all-signals CSV exports, a combined selected-signal CSV, and
 HTML, Word, and PDF reports. Each method has an interactive Plotly graph with
 timestamp/value details on hover.
 MF4 logs use asammdf's bus logging decode. BLF and ASC logs use python-can to

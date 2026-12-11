@@ -9,7 +9,7 @@ import pandas as pd
 from asammdf import MDF
 
 from sampling_validation.constants import METHOD_DEFINITIONS
-from sampling_validation.exports import combined_signal_frame, read_signal, write_combined_csv, write_signal_csv
+from sampling_validation.exports import combined_signal_frame, read_signal, write_all_signals_csv, write_combined_csv, write_signal_csv
 from sampling_validation.graphs import chart_png, create_chart
 from sampling_validation.processing import process_files
 from sampling_validation.reports import generate_reports
@@ -143,6 +143,16 @@ class RealJ1939PipelineTests(unittest.TestCase):
         self.assertEqual(set(self.result["methods"]), {"no_sampling", "sampling_1_sec", "sampling_0_5_sec"})
         self.assertEqual(self.result["errors"], [])
         self.assertGreater(self.result["processing_seconds"], 0)
+
+    def test_all_signals_csv_preserves_every_decoded_channel_sample(self):
+        path = self.output / "all_decoded_signals.csv"
+        write_all_signals_csv(self.result["methods"]["no_sampling"]["path"], path)
+        exported = pd.read_csv(path)
+        with MDF(self.result["methods"]["no_sampling"]["path"]) as decoded:
+            expected_rows = sum(len(signal.samples) for signal in decoded.iter_channels())
+        self.assertEqual(len(exported), expected_rows)
+        self.assertEqual(set(exported["channel"]), {"EngineSpeed", "WheelBasedVehicleSpeed"})
+        self.assertEqual(set(exported.columns), {"timestamp", "channel", "unit", "group_index", "channel_index", "value"})
 
 
 if __name__ == "__main__":

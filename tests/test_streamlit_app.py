@@ -24,7 +24,8 @@ class StreamlitAppTests(unittest.TestCase):
             labels = [item.label for item in app.get("download_button")]
             self.assertEqual(len(app.get("plotly_chart")), 3)
             self.assertEqual(labels.count("Download signal CSV"), 3)
-            self.assertEqual(labels.count("Download output MF4"), 3)
+            self.assertEqual(labels.count("Download complete decoded MF4") + labels.count("Download complete sampled MF4"), 3)
+            self.assertEqual([item.label for item in app.button].count("Prepare all-signals CSV"), 3)
             self.assertIn("Download combined selected-signal CSV", labels)
             self.assertIn("HTML report", labels)
             self.assertIn("Word report", labels)
@@ -36,9 +37,11 @@ class StreamlitAppTests(unittest.TestCase):
             self.assertTrue(any("Sampled MF4:" in value and "output channels" in value for value in captions))
             metric_values = [item.value for item in app.metric]
             self.assertTrue(any(value.endswith("MB") for value in metric_values if isinstance(value, str)))
+            prepare_csv = next(item for item in app.button if item.label == "Prepare all-signals CSV")
+            prepare_csv.click().run()
+            self.assertIn("Download all-signals CSV", [item.label for item in app.get("download_button")])
         finally:
-            result = app.session_state.get("validation_run")
-            if result:
+            for result in app.session_state.get("validation_runs", []):
                 run_dir = Path(result["run_dir"]).resolve()
                 temp_root = TEMP_ROOT.resolve()
                 if run_dir.parent.parent == temp_root and run_dir.exists():
